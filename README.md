@@ -139,17 +139,22 @@ Pull an OCI VM image from a registry and extract the disk image (and optional ke
 
 | Option | Description |
 |--------|-------------|
-| `--disk-out <path>` | Write extracted disk image to this path **(required)** |
+| `--disk-out <path>` | Write extracted disk image to this path (optional) |
 | `--kernel-out <path>` | Write extracted kernel to this path (optional) |
 | `-h, --help` | Show help |
 
+If `--disk-out` or `--kernel-out` are not provided, files are extracted to the current working directory using their original filenames from the archive.
+
 ```sh
-# Pull and extract a disk image
+# Pull and extract to current directory (uses original filenames)
+./unpack-vm-image.sh ghcr.io/my-org/vms/ubuntu:22.04
+
+# Extract disk to a specific path
 ./unpack-vm-image.sh \
   --disk-out ubuntu-22.04.img \
   ghcr.io/my-org/vms/ubuntu:22.04
 
-# Also extract the kernel
+# Extract both disk and kernel to specific paths
 ./unpack-vm-image.sh \
   --disk-out alpine.img \
   --kernel-out vmlinuz \

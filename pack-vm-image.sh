@@ -202,6 +202,12 @@ fi
 
 check_deps
 
+# Detect disk format early from the base filename
+BASE_NAME=$(strip_compression_suffix "$DISK_PATH")
+if [ -z "$DISK_FORMAT" ]; then
+    DISK_FORMAT=$(detect_disk_format "$BASE_NAME")
+fi
+
 # ---------------------------------------------------------------------------
 # Setup
 # ---------------------------------------------------------------------------
@@ -223,7 +229,7 @@ log "Work directory: $WORKDIR"
 
 if [ -n "$DISK_COMPRESSION" ]; then
     log "Decompressing disk image ($DISK_COMPRESSION) ..."
-    RAW_DISK="$WORKDIR/disk.img"
+    RAW_DISK="$WORKDIR/disk.${DISK_FORMAT}"
     case "$DISK_COMPRESSION" in
         gz)  gzip -dc "$DISK_PATH" > "$RAW_DISK" ;;
         bz2) bzip2 -dc "$DISK_PATH" > "$RAW_DISK" ;;
@@ -235,13 +241,7 @@ else
     log "Using disk image: $(basename "$RAW_DISK")"
 fi
 
-# Auto-detect disk format from the original filename if not supplied.
-if [ -z "$DISK_FORMAT" ]; then
-    BASE_NAME=$(strip_compression_suffix "$DISK_PATH")
-    DISK_FORMAT=$(detect_disk_format "$BASE_NAME")
-fi
 log "Disk format: $DISK_FORMAT"
-
 DISK_UNCOMPRESSED_SIZE=$(file_size "$RAW_DISK")
 log "Uncompressed disk size: $DISK_UNCOMPRESSED_SIZE bytes"
 

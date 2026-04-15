@@ -24,12 +24,16 @@ Usage: $PROG [OPTIONS] REGISTRY/IMAGE:TAG
 Pull an OCI VM image and extract the disk image (and optionally the kernel).
 
 Options:
-  --disk-out <path>      Write extracted disk image to this path (required)
+  --disk-out <path>      Write extracted disk image to this path (optional)
   --kernel-out <path>    Write extracted kernel to this path (optional)
   -h, --help             Show this help and exit
 
+If --disk-out or --kernel-out are not provided, files are extracted to the
+current working directory using their original filenames from the archive.
+
 Examples:
-  $PROG --disk-out ubuntu-22.04.img ghcr.io/user/vms/ubuntu:22.04
+  $PROG ghcr.io/user/vms/ubuntu:22.04
+  $PROG --disk-out ubuntu.img ghcr.io/user/vms/ubuntu:22.04
   $PROG --disk-out debian.img --kernel-out vmlinuz registry.example.com/vms/debian:latest
 EOF
 }
@@ -85,8 +89,6 @@ if [ -z "$REF" ]; then
     exit 1
 fi
 
-[ -n "$DISK_OUT" ] || die "--disk-out is required"
-
 check_deps
 
 # ---------------------------------------------------------------------------
@@ -135,16 +137,21 @@ DISK_LAYER="$PULL_DIR/$DISK_LAYER_FILE"
 [ -f "$DISK_LAYER" ] || die "disk layer not found in pulled image (expected $DISK_LAYER_FILE)"
 
 log "Extracting disk image ..."
-DISK_EXTRACT_DIR="$WORKDIR/disk-extract"
-mkdir -p "$DISK_EXTRACT_DIR"
-zstd -dc "$DISK_LAYER" | tar -xf - -C "$DISK_EXTRACT_DIR"
-
-EXTRACTED_DISK=$(find "$DISK_EXTRACT_DIR" -maxdepth 2 -type f | head -n 1)
-[ -n "$EXTRACTED_DISK" ] || die "no file found after extracting disk layer"
-
-mkdir -p "$(dirname "$DISK_OUT")"
-mv "$EXTRACTED_DISK" "$DISK_OUT"
-log "Disk image written to: $DISK_OUT"
+if [ -n "$DISK_OUT" ]; then
+    # Extract to specified path
+    DISK_EXTRACT_DIR="$WORKDIR/disk-extract"
+    mkdir -p "$DISK_EXTRACT_DIR"
+    zstd -dc "$DISK_LAYER" | tar -xf - -C "$DISK_EXTRACT_DIR"
+    EXTRACTED_DISK=$(find "$DISK_EXTRACT_DIR" -maxdepth 2 -type f | head -n 1)
+    [ -n "$EXTRACTED_DISK" ] || die "no file found after extracting disk layer"
+    mkdir -p "$(dirname "$DISK_OUT")"
+    mv "$EXTRACTED_DISK" "$DISK_OUT"
+    log "Disk image written to: $DISK_OUT"
+else
+    # Extract to current directory with original filename
+    zstd -dc "$DISK_LAYER" | tar -xf - -C .
+    log "Disk image extracted to current directory"
+fi
 
 # ---------------------------------------------------------------------------
 # Step 4 — Extract kernel (optional)
@@ -157,15 +164,15 @@ if [ -n "$KERNEL_OUT" ]; then
     KERNEL_EXTRACT_DIR="$WORKDIR/kernel-extract"
     mkdir -p "$KERNEL_EXTRACT_DIR"
     zstd -dc "$KERNEL_LAYER" | tar -xf - -C "$KERNEL_EXTRACT_DIR"
-
     EXTRACTED_KERNEL=$(find "$KERNEL_EXTRACT_DIR" -maxdepth 2 -type f | head -n 1)
     [ -n "$EXTRACTED_KERNEL" ] || die "no file found after extracting kernel layer"
-
     mkdir -p "$(dirname "$KERNEL_OUT")"
     mv "$EXTRACTED_KERNEL" "$KERNEL_OUT"
     log "Kernel written to: $KERNEL_OUT"
 elif [ -f "$KERNEL_LAYER" ]; then
-    log "Note: image contains a kernel layer; use --kernel-out <path> to extract it"
+    log "Extracting kernel ..."
+    zstd -dc "$KERNEL_LAYER" | tar -xf - -C .
+    log "Kernel extracted to current directory"
 fi
 
 log "Done."
